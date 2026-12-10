@@ -1,14 +1,11 @@
-﻿using System;
+﻿using fission.Constants.Nodes;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
 namespace fission;
 
-public abstract class Node();
-public class NodeRet() : Node
-{
-    public Token int_lit;
-}
+
 
 public class Parser
 {
@@ -19,41 +16,115 @@ public class Parser
         this.tokens = tokens;
     }
 
-    public List<Node> Parse()
+    public NodeProg Parse()
     {
-        var nodes = new List<Node>();
+        var nodeProg = new NodeProg();
+        var nodes = new List<NodeStmt>();
 
         while (Peek().HasValue())
         {
-            if (Peek()!.type == Tokentype.RET)
+            if (Peek()!.Value.type == Tokentype.RET)
+            {
+                ParseRet(nodes);
+            }
+            else if (Peek()!.Value.type == Tokentype.VAR)
             {
                 Consume();
-                var node = new NodeRet();
+                var node = new NodeStmtVar();
 
 
-                if (Peek().HasValue() && Peek()!.type == Tokentype.INT_LIT)
+                if (CheckToken(Tokentype.TYPE))
                 {
                     var tok = Consume();
-                    node.int_lit = tok;
-                    if (Peek().HasValue() && Peek()?.type == Tokentype.SEMI)
+                    node.type = tok;
+                    if (CheckToken(Tokentype.IDENT))
                     {
-                        Consume();
-                        nodes.Add(node);
+                        node.ident = Consume();
+                        if (CheckToken(Tokentype.EQUALS))
+                        {
+                            Consume();
+                            if (CheckToken(Tokentype.INT_LIT))
+                            {
+                                node.expr = new NodeExprIntLit() { int_lit = Consume() };
+                                if (CheckToken(Tokentype.SEMI))
+                                {
+                                    Consume();
+                                    nodes.Add(node);
+                                }
+                                else
+                                {
+                                    Logger.LogSyntaxError(';');
+                                }
+                            }
+                            else
+                            {
+                                Logger.LogSyntaxError("Value");
+                            }
+                        }
+                        else
+                        {
+                            Logger.LogSyntaxError('=');
+                        }
+
                     }
                     else
                     {
-                        LogError(";");
+                        Logger.LogSyntaxError("Identifier");
                     }
                 }
                 else
                 {
-                    LogError("u32");
+                    Logger.LogSyntaxError("Type declaration");
                 }
+            }
+            else
+            {
+                Logger.LogError("Unexpected Symbol");
             }
         }
 
+        nodeProg.nodes = nodes;
+        return nodeProg;
+    }
 
-        return nodes;
+    private void ParseRet(List<NodeStmt> nodes)
+    {
+        Consume();
+        var node = new NodeStmtRet();
+
+
+        if (CheckToken(Tokentype.INT_LIT))
+        {
+            var tok = Consume();
+            node.expr = new NodeExprIntLit() { int_lit = tok };
+            if (CheckToken(Tokentype.SEMI))
+            {
+                Consume();
+                nodes.Add(node);
+            }
+            else
+            {
+                Logger.LogSyntaxError(';');
+            }
+        }
+        else if (CheckToken(Tokentype.IDENT))
+        {
+            var tok = Consume();
+            node.expr = new NodeExprIdent() { ident = tok };
+            if (CheckToken(Tokentype.SEMI))
+            {
+                Consume();
+                nodes.Add(node);
+            }
+            else
+            {
+                Logger.LogSyntaxError(';');
+            }
+        }
+        else
+        {
+            Logger.LogSyntaxError("Return value");
+        }
     }
 
     Token? Peek(int offset = 0)
@@ -68,10 +139,10 @@ public class Parser
         return tokens[index++];
     }
 
-    void LogError(string expected)
+    bool CheckToken(Tokentype type)
     {
-        Console.WriteLine($"SYNTAX ERROR: Expected {expected}");
-        Environment.Exit(1);
-
+        return Peek().HasValue() && Peek()?.type == type;
     }
+
+
 }

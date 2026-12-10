@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Runtime.CompilerServices;
-using System.Text;
+﻿using fission.Constants;
 
 namespace fission;
 
@@ -9,10 +6,16 @@ public enum Tokentype
 {
     RET,
     INT_LIT,
+    TYPE,
+    VAR,
+    IDENT,
+    OPEN_PAREN,
+    CLOSE_PAREN,
+    EQUALS,
     SEMI
 }
 
-public class Token
+public struct Token
 {
     public Tokentype type;
     public string? value;
@@ -36,6 +39,16 @@ public class Tokenizer
 
         while (Peek().HasValue)
         {
+            if (Peek()!.Value == '/' && Peek(1).HasValue && Peek(1)!.Value == '/')
+            {
+                Consume();
+                Consume();
+                while (Peek().HasValue && Peek()!.Value != '\n')
+                {
+                    Consume();
+                }
+            }
+
             if (char.IsLetter(Peek()!.Value))
             {
                 buf += Consume();
@@ -43,10 +56,20 @@ public class Tokenizer
                 {
                     buf += Consume();
                 }
+
+                var type = CheckForToken(buf);
+
+
                 var token = new Token
                 {
-                    type = CheckForToken(buf),
+                    type = type
                 };
+
+                if (type == Tokentype.TYPE || type == Tokentype.IDENT)
+                {
+                    token.value = buf;
+                }
+
                 tokens.Add(token);
 
                 buf = string.Empty;
@@ -79,6 +102,15 @@ public class Tokenizer
                 };
                 tokens.Add(token);
             }
+            else if (Peek()!.Value == '=')
+            {
+                Consume();
+                var token = new Token()
+                {
+                    type = Tokentype.EQUALS
+                };
+                tokens.Add(token);
+            }
             else
             {
                 Consume();
@@ -90,14 +122,17 @@ public class Tokenizer
 
     Tokentype CheckForToken(string input)
     {
+        if (Types.GetRootType(input) != "")
+            return Tokentype.TYPE;
+
         switch (input)
         {
             case "ret":
                 return Tokentype.RET;
+            case "var":
+                return Tokentype.VAR;
             default:
-                Console.WriteLine("Tokenizing error");
-                Environment.Exit(1);
-                return default;
+                return Tokentype.IDENT;
         }
     }
 

@@ -8,8 +8,9 @@ class Program
 
         if (args.Length != 1)
         {
-            Console.WriteLine("Incorrect use! Correct use is...");
-            Console.WriteLine("fission <source file>");
+
+            Logger.LogError("Incorrect use! Correct use is...", false);
+            Logger.LogError("fission <source file>");
         }
 
         if (File.Exists(args[0]))
@@ -39,12 +40,12 @@ class Program
 
             File.Delete("./output.ll");
 
-            Console.WriteLine($"Finished {args[0]} in {((DateTime.Now - startTime).Milliseconds / 1000f).ToString("F2")}s");
+            Logger.LogInfo($"Finished {args[0]} in {((DateTime.Now - startTime).Milliseconds / 1000f).ToString("F2")}s");
 
         }
         else
         {
-            Console.WriteLine($"File \"{args[0]}\" does not exist");
+            Logger.LogError($"File \"{args[0]}\" does not exist");
         }
     }
 }
