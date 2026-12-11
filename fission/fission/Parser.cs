@@ -1,11 +1,6 @@
 ﻿using fission.Constants.Nodes;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace fission;
-
-
 
 public class Parser
 {
@@ -46,6 +41,19 @@ public class Parser
                             if (CheckToken(Tokentype.INT_LIT))
                             {
                                 node.expr = new NodeExprIntLit() { int_lit = Consume() };
+                                if (CheckToken(Tokentype.SEMI))
+                                {
+                                    Consume();
+                                    nodes.Add(node);
+                                }
+                                else
+                                {
+                                    Logger.LogSyntaxError(';');
+                                }
+                            }
+                            else if (CheckToken(Tokentype.IDENT))
+                            {
+                                node.expr = new NodeExprIdent() { ident = Consume() };
                                 if (CheckToken(Tokentype.SEMI))
                                 {
                                     Consume();

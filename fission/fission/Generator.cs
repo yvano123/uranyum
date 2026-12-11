@@ -10,6 +10,7 @@ namespace fission;
 public class Generator
 {
     private readonly NodeProg prog;
+    private int varCount = 0;
 
     public Generator(NodeProg prog)
     {
@@ -18,37 +19,17 @@ public class Generator
 
     public string Generate()
     {
-        string llvm =
-            "define i32 @main(){\n" +
-            "entry:\n";
+        string llvm = "define i32 @main(){\n";
 
         foreach (var node in prog.nodes)
         {
             if (node.GetType() == typeof(NodeStmtRet))
             {
-                NodeStmtRet ret = (NodeStmtRet)node;
-                if (ret.expr.GetType() == typeof(NodeExprIntLit))
-                {
-                    var expr = (NodeExprIntLit)ret.expr;
-                    llvm += $"    ret i32 {expr.int_lit.value}";
-                }
-                else if (ret.expr.GetType() == typeof(NodeExprIdent))
-                {
-                    var expr = (NodeExprIdent)ret.expr;
-
-                    NodeStmtVar match = (NodeStmtVar)prog.nodes.Where(x => x.GetType() == typeof(NodeStmtVar) && ((NodeStmtVar)x).ident.value == expr.ident.value).FirstOrDefault();
-
-                    if (match == null)
-                    {
-                        Logger.LogError($"Identifier `{expr.ident.value}` not found in current context");
-                    }
-
-                    if (Types.GetRootType(match?.type.value ?? "") != "int")
-                        Logger.LogError("Expected integer type");
-
-
-                    llvm += $"    ret {match.type.value} {match.expr.int_lit.value}";
-                }
+                llvm += GenerateRet(node);
+            }
+            if (node.GetType() == typeof(NodeStmtVar))
+            {
+                llvm += GenerateVar(node);
             }
         }
 
@@ -57,5 +38,121 @@ public class Generator
         return llvm;
     }
 
+    private string GenerateVar(NodeStmt node)
+    {
+        string llvm = "";
 
+        NodeStmtVar var = (NodeStmtVar)node;
+        llvm += Eval(var, out string val);
+        if (val.StartsWith("%"))
+        {
+            llvm += SetValue(var, val);
+
+        }
+        else
+        {
+            var.number = GetNumber();
+            llvm += CreateVar(var);
+            llvm += SetValue(var, val);
+        }
+
+        return llvm;
+    }
+
+
+
+    private string GenerateRet(NodeStmt node)
+    {
+
+        string llvm = "";
+
+        NodeStmtRet ret = (NodeStmtRet)node;
+        if (ret.expr.GetType() == typeof(NodeExprIntLit))
+        {
+            var expr = (NodeExprIntLit)ret.expr;
+            llvm += $"ret i32 {expr.int_lit.value}\n";
+        }
+        else if (ret.expr.GetType() == typeof(NodeExprIdent))
+        {
+            var expr = (NodeExprIdent)ret.expr;
+
+
+
+
+            NodeStmtVar? match = FindIdentifier(expr);
+
+            if (match == null)
+                Logger.LogError($"Identifier `{expr.ident.value}` not found in current context");
+
+            if (match!.type.value != "i32")
+                Logger.LogError("Ret expected i32");
+
+            int varNr = GetNumber();
+
+            llvm += $"%x.{varNr} = load {match.type.value}, ptr %x.{match.number}\n";
+
+
+            llvm += $"ret {match.type.value} %x.{varNr}\n";
+        }
+
+        return llvm;
+    }
+
+    int GetNumber()
+    {
+        return varCount++;
+    }
+
+    string Eval(NodeStmtVar stmt, out string value)
+    {
+        var expr = stmt.expr;
+        string code = "";
+        if (expr.GetType() == typeof(NodeExprIntLit))
+        {
+            value = ((NodeExprIntLit)expr).int_lit.value!;
+        }
+        else if (expr.GetType() == typeof(NodeExprIdent))
+        {
+
+            var ident = FindIdentifier((NodeExprIdent)expr);
+
+            code += CreateVar(stmt);
+            code += GetValuePtr($"%x.{ident.number}", ident.type.value!, out string valPtr);
+
+            value = valPtr;
+        }
+        else
+        {
+            value = "";
+        }
+        return code;
+    }
+
+    NodeStmtVar FindIdentifier(NodeExprIdent expr)
+    {
+        var ident = (NodeStmtVar?)prog.nodes.Where(x => x.GetType() == typeof(NodeStmtVar) && ((NodeStmtVar)x).ident.value == expr.ident.value).FirstOrDefault();
+        if (ident == null)
+        {
+            Logger.LogError($"Identifier `{((NodeExprIdent)expr).ident.value}` not found in current context");
+        }
+        return ident;
+    }
+
+    string SetValue(NodeStmtVar addr, string val)
+    {
+        return $"store {addr.type.value} {val}, ptr %x.{addr.number}\n";
+    }
+
+    string GetValuePtr(string source, string type, out string valPtr)
+    {
+
+        valPtr = $"%x.{GetNumber()}";
+
+        return $"{valPtr} = load {type}, ptr {source}\n";
+    }
+    string CreateVar(NodeStmtVar stmt)
+    {
+        stmt.number = GetNumber();
+        return $"%x.{stmt.number} = alloca {stmt.type.value}\n";
+    }
 }

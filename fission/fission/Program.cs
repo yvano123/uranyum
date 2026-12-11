@@ -38,7 +38,7 @@ class Program
 
             process.WaitForExit();
 
-            File.Delete("./output.ll");
+            //File.Delete("./output.ll");
 
             Logger.LogInfo($"Finished {args[0]} in {((DateTime.Now - startTime).Milliseconds / 1000f).ToString("F2")}s");
 

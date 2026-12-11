@@ -22,7 +22,8 @@ public class NodeStmtVar() : NodeStmt
 {
     public Token ident;
     public Token type;
-    public NodeExprIntLit expr;
+    public NodeExpr expr;
+    public int number;
 }
 
 // EXPRESSIONS
