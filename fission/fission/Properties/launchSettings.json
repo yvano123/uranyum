@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "fission": {
+      "commandName": "Project",
+      "commandLineArgs": "./main.urn"
+    }
+  }
+}
