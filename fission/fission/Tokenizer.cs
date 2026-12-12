@@ -12,6 +12,10 @@ public enum Tokentype
     OPEN_PAREN,
     CLOSE_PAREN,
     EQUALS,
+    F_SLASH,
+    PLUS,
+    MINUS,
+    STAR,
     SEMI
 }
 
@@ -49,10 +53,10 @@ public class Tokenizer
                 }
             }
 
-            if (char.IsLetter(Peek()!.Value))
+            if (CheckForLetter())
             {
                 buf += Consume();
-                while (Peek().HasValue && char.IsLetterOrDigit(Peek()!.Value))
+                while (Peek().HasValue && CheckForAlphaNum())
                 {
                     buf += Consume();
                 }
@@ -60,10 +64,7 @@ public class Tokenizer
                 var type = CheckForToken(buf);
 
 
-                var token = new Token
-                {
-                    type = type
-                };
+                var token = CreateToken(type);
 
                 if (type == Tokentype.TYPE || type == Tokentype.IDENT)
                 {
@@ -75,19 +76,15 @@ public class Tokenizer
                 buf = string.Empty;
             }
 
-            else if (char.IsDigit(Peek()!.Value))
+            else if (CheckForDigit())
             {
                 buf += Consume();
-                while (Peek().HasValue && char.IsDigit(Peek()!.Value))
+                while (Peek().HasValue && CheckForDigit())
                 {
                     buf += Consume();
                 }
 
-                var token = new Token
-                {
-                    type = Tokentype.INT_LIT,
-                    value = buf
-                };
+                var token = CreateToken(Tokentype.INT_LIT, buf);
                 tokens.Add(token);
 
                 buf = string.Empty;
@@ -96,19 +93,37 @@ public class Tokenizer
             else if (Peek()!.Value == ';')
             {
                 Consume();
-                var token = new Token()
-                {
-                    type = Tokentype.SEMI
-                };
+                Token token = CreateToken(Tokentype.SEMI);
                 tokens.Add(token);
             }
             else if (Peek()!.Value == '=')
             {
                 Consume();
-                var token = new Token()
-                {
-                    type = Tokentype.EQUALS
-                };
+                Token token = CreateToken(Tokentype.EQUALS);
+                tokens.Add(token);
+            }
+            else if (Peek()!.Value == '/')
+            {
+                Consume();
+                Token token = CreateToken(Tokentype.F_SLASH);
+                tokens.Add(token);
+            }
+            else if (Peek()!.Value == '+')
+            {
+                Consume();
+                Token token = CreateToken(Tokentype.PLUS);
+                tokens.Add(token);
+            }
+            else if (Peek()!.Value == '-')
+            {
+                Consume();
+                Token token = CreateToken(Tokentype.MINUS);
+                tokens.Add(token);
+            }
+            else if (Peek()!.Value == '*')
+            {
+                Consume();
+                Token token = CreateToken(Tokentype.STAR);
                 tokens.Add(token);
             }
             else
@@ -118,6 +133,39 @@ public class Tokenizer
         }
 
         return tokens;
+    }
+
+    private bool CheckForAlphaNum()
+    {
+        return char.IsLetterOrDigit(Peek()!.Value);
+    }
+
+    private bool CheckForLetter()
+    {
+        return char.IsLetter(Peek()!.Value);
+    }
+
+    private bool CheckForDigit()
+    {
+        return char.IsDigit(Peek()!.Value);
+    }
+
+    private Token CreateToken(Tokentype type)
+    {
+        var token = new Token()
+        {
+            type = type
+        };
+        return token;
+    }
+    private Token CreateToken(Tokentype type, string val)
+    {
+        var token = new Token()
+        {
+            type = type,
+            value = val
+        };
+        return token;
     }
 
     Tokentype CheckForToken(string input)

@@ -147,9 +147,9 @@ public class Parser
         return tokens[index++];
     }
 
-    bool CheckToken(Tokentype type)
+    bool CheckToken(Tokentype type, int offset = 0)
     {
-        return Peek().HasValue() && Peek()?.type == type;
+        return Peek(offset).HasValue() && Peek(offset)?.type == type;
     }
 
 
