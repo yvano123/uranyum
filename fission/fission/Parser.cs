@@ -40,11 +40,38 @@ public class Parser
                             Consume();
                             if (CheckToken(Tokentype.INT_LIT))
                             {
-                                node.expr = new NodeExprIntLit() { int_lit = Consume() };
+                                var expr = new NodeExprIntLit() { int_lit = Consume() };
                                 if (CheckToken(Tokentype.SEMI))
                                 {
                                     Consume();
+                                    node.expr = expr;
                                     nodes.Add(node);
+                                }
+                                else if (CheckToken(Tokentype.PLUS))
+                                {
+                                    var binary = new NodeExprBinary() { left = expr, Operator = Consume() };
+                                    if (CheckToken(Tokentype.INT_LIT))
+                                    {
+                                        var right = new NodeExprIntLit() { int_lit = Consume() };
+                                        binary.right = right;
+                                        node.expr = binary;
+                                        if (CheckToken(Tokentype.SEMI))
+                                        {
+                                            Consume();
+                                            nodes.Add(node);
+                                        }
+                                    }
+                                    else if (CheckToken(Tokentype.IDENT))
+                                    {
+                                        var right = new NodeExprIntLit() { int_lit = Consume() };
+                                        binary.right = right;
+                                        node.expr = binary;
+                                        if (CheckToken(Tokentype.SEMI))
+                                        {
+                                            Consume();
+                                            nodes.Add(node);
+                                        }
+                                    }
                                 }
                                 else
                                 {

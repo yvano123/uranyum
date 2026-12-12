@@ -36,3 +36,9 @@ public class NodeExprIdent() : NodeExpr
 {
     public Token ident;
 }
+public class NodeExprBinary() : NodeExpr
+{
+    public NodeExpr left;
+    public NodeExpr right;
+    public Token Operator;
+}

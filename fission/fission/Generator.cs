@@ -43,18 +43,8 @@ public class Generator
         string llvm = "";
 
         NodeStmtVar var = (NodeStmtVar)node;
-        llvm += Eval(var, out string val);
-        if (val.StartsWith("%"))
-        {
-            llvm += SetValue(var, val);
-
-        }
-        else
-        {
-            var.number = GetNumber();
-            llvm += CreateVar(var);
-            llvm += SetValue(var, val);
-        }
+        llvm += EvalIdent(var, out string val);
+        llvm += SetValue(var, val);
 
         return llvm;
     }
@@ -103,12 +93,13 @@ public class Generator
         return varCount++;
     }
 
-    string Eval(NodeStmtVar stmt, out string value)
+    string EvalIdent(NodeStmtVar stmt, out string value)
     {
         var expr = stmt.expr;
         string code = "";
         if (expr.GetType() == typeof(NodeExprIntLit))
         {
+            code += CreateVar(stmt);
             value = ((NodeExprIntLit)expr).int_lit.value!;
         }
         else if (expr.GetType() == typeof(NodeExprIdent))
@@ -121,10 +112,56 @@ public class Generator
 
             value = valPtr;
         }
+        else if (expr.GetType() == typeof(NodeExprBinary))
+        {
+            code += EvalBinary(stmt, out string val);
+            value = val;
+        }
         else
         {
             value = "";
         }
+        return code;
+    }
+    string EvalIdent(NodeExpr expr, out string value)
+    {
+        string code = "";
+        if (expr.GetType() == typeof(NodeExprIntLit))
+        {
+            value = ((NodeExprIntLit)expr).int_lit.value!;
+        }
+        else if (expr.GetType() == typeof(NodeExprIdent))
+        {
+
+            var ident = FindIdentifier((NodeExprIdent)expr);
+
+            code += CreateVar(ident);
+            code += GetValuePtr($"%x.{ident.number}", ident.type.value!, out string valPtr);
+
+            value = valPtr;
+        }
+
+
+        else
+        {
+            value = "";
+        }
+        return code;
+    }
+
+    string EvalBinary(NodeStmtVar stmt, out string value)
+    {
+        string code = "";
+        var expr = (NodeExprBinary)stmt.expr;
+
+
+        code += EvalIdent(expr.left, out string lVal);
+        code += EvalIdent(expr.right, out string rVal);
+
+        code += CreateVar(stmt);
+        code += DoOperation(lVal, rVal, expr.Operator, stmt.type.value, out string val);
+        value = val;
+
         return code;
     }
 
@@ -150,9 +187,30 @@ public class Generator
 
         return $"{valPtr} = load {type}, ptr {source}\n";
     }
+    string DoOperation(string left, string right, Token op, string type, out string valPtr)
+    {
+        valPtr = $"%x.{GetNumber()}";
+        return $"{valPtr} = {GetTextForOp(op)} {type} {left}, {right}\n";
+
+    }
     string CreateVar(NodeStmtVar stmt)
     {
         stmt.number = GetNumber();
         return $"%x.{stmt.number} = alloca {stmt.type.value}\n";
+    }
+    string CreateVar(string type, out int number)
+    {
+        number = GetNumber();
+        return $"%x.{number} = alloca {type}\n";
+    }
+
+    string GetTextForOp(Token op)
+    {
+        switch (op.type)
+        {
+            case Tokentype.PLUS:
+                return "add";
+        }
+        return "add";
     }
 }
