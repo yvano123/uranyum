@@ -98,37 +98,17 @@ public class Generator
     {
         var expr = stmt.expr;
         string code = "";
-        if (expr.GetType() == typeof(NodeExprIntLit))
-        {
-            code += CreateVar(stmt);
-            value = ((NodeExprIntLit)expr).int_lit.value!;
-        }
-        else if (expr.GetType() == typeof(NodeExprIdent))
-        {
-
-            var ident = FindIdentifier((NodeExprIdent)expr);
-
-            code += CreateVar(stmt);
-            code += GetValuePtr($"%x.{ident.number}", ident.type.value!, out string valPtr);
-
-            value = valPtr;
-        }
-        else if (expr.GetType() == typeof(NodeExprBinary))
-        {
-            code += EvalBinary(stmt, out string val);
-            value = val;
-        }
-        else
-        {
-            value = "";
-        }
+        code += GenerateExpression(stmt, expr, out value);
         return code;
     }
-    string EvalIdent(NodeExpr expr, out string value)
+
+    private string GenerateExpression(NodeStmtVar stmt, NodeExpr expr, out string value)
     {
         string code = "";
         if (expr.GetType() == typeof(NodeExprIntLit))
         {
+            if (stmt.number == -1) 
+                code += CreateVar(stmt);
             value = ((NodeExprIntLit)expr).int_lit.value!;
         }
         else if (expr.GetType() == typeof(NodeExprIdent))
@@ -142,122 +122,41 @@ public class Generator
 
             var ident = FindIdentifier((NodeExprIdent)expr);
             if (ident.number == -1)
-                code += CreateVar(ident);
-
+                code += CreateVar(stmt);
             code += GetValuePtr($"%x.{ident.number}", ident.type.value!, out string valPtr);
 
             value = valPtr;
         }
-
-
+        else if (expr.GetType() == typeof(NodeExprBinary))
+        {
+            code += EvalBinary(stmt, (NodeExprBinary)expr, out string val);
+            value = val;
+        }
+        else if (expr.GetType() == typeof(NodeExprParen))
+        {
+            code += GenerateExpression(stmt, ((NodeExprParen)expr).expr, out value);
+        }
         else
         {
             value = "";
         }
+
         return code;
     }
 
-    string EvalBinary(NodeStmtVar stmt, out string value)
+    
+
+    string EvalBinary(NodeStmtVar stmt, NodeExprBinary expr, out string value)
     {
+
         string code = "";
-        //var expr = (NodeExprBinary)stmt.expr;
-
-        NodeExprBinary last = (NodeExprBinary)stmt.expr;
-
-        List<NodeExprBinary> expressions = new();
-        expressions.Add(last);
-
-        while (last.left.GetType() == typeof(NodeExprBinary))
-        {
-            expressions.Add((NodeExprBinary)last.left);
-            last = (NodeExprBinary)last.left;
-        }
-
-        bool didSometing = true;
-
-        code += CreateVar(stmt);
-
-        string lVal, rVal, val;
-
-        expressions.Reverse();
 
 
-        while (didSometing)
-        {
-            didSometing = false;
-            for (int i = 0; i < expressions.Count; i++)
-            {
-                NodeExprBinary? expr = expressions[i];
-                if (expr.Operator.IsOperatorPrio(1))
-                {
-                    didSometing = true;
+        code += GenerateExpression(stmt, expr.left, out string lhs);
+        code += GenerateExpression(stmt, expr.right, out string rhs);
 
-                    if (i - 1 >= 0)
-                    {
-                        NodeExprBinary bin = expressions[i - 1];
-                        code += EvalIdent(bin.right, out lVal);
-                        code += EvalIdent(expr.right, out rVal);
-                        code += DoOperation(lVal, rVal, expr.Operator, stmt.type.value, out val);
 
-                        bin.right = new NodeExprIdent() { ident = new Token() { type = Tokentype.IDENT, value = val } };
-                        expressions.Remove(expr);
-                        break;
-                    }
-                    else
-                    {
-                        code += EvalIdent(expr.left, out lVal);
-                        code += EvalIdent(expr.right, out rVal);
-                        code += DoOperation(lVal, rVal, expr.Operator, stmt.type.value, out val);
-                        if(i+1 < expressions.Count)
-                        {
-                            NodeExprBinary bin = expressions[i + 1];
-                            bin.left = new NodeExprIdent() { ident = new Token() { value = val, type = Tokentype.IDENT} };
-                            expressions.Remove(expr);
-                        }
-                        else
-                        {
-                            value = val;
-                            return code;
-                        }
-                    }
-
-                }
-            }
-
-        }
-        didSometing = true;
-        while (didSometing)
-        {
-            didSometing = false;
-            if (expressions.Count == 1) break;
-            for (int i = 0; i < expressions.Count; i++)
-            {
-                NodeExprBinary? expr = expressions[i];
-                didSometing = true;
-
-                if (i - 1 >= 0)
-                {
-                    NodeExprBinary bin = expressions[i - 1];
-                    code += EvalIdent(bin.right, out lVal);
-                    code += EvalIdent(expr.right, out rVal);
-                    code += DoOperation(lVal, rVal, expr.Operator, stmt.type.value, out val);
-
-                    bin.right = new NodeExprIdent() { ident = new Token() { type = Tokentype.IDENT, value = val } };
-                    expressions.Remove(expr);
-                    break;
-                }
-                else
-                {
-                    didSometing = false;
-                }
-
-            }
-        }
-        var exp = expressions[0];
-        code += EvalIdent(exp.left, out lVal);
-        code += EvalIdent(exp.right, out rVal);
-        code += DoOperation(lVal, rVal, exp.Operator, stmt.type.value, out val);
-        value = val;
+        code += DoOperation(lhs, rhs, expr.Operator, stmt.type.value, out value);
 
         return code;
     }

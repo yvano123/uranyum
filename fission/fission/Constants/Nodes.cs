@@ -44,6 +44,10 @@ public class NodeExprIdent() : NodeExpr
 {
     public Token ident;
 }
+public class NodeExprParen() : NodeExpr
+{
+    public NodeExpr expr;
+}
 public class NodeExprBinary() : NodeExpr
 {
     public NodeExpr left;

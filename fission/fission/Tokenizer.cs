@@ -126,6 +126,18 @@ public class Tokenizer
                 Token token = CreateToken(Tokentype.STAR);
                 tokens.Add(token);
             }
+            else if (Peek()!.Value == '(')
+            {
+                Consume();
+                Token token = CreateToken(Tokentype.OPEN_PAREN);
+                tokens.Add(token);
+            }
+            else if (Peek()!.Value == ')')
+            {
+                Consume();
+                Token token = CreateToken(Tokentype.CLOSE_PAREN);
+                tokens.Add(token);
+            }
             else
             {
                 Consume();
