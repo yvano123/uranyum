@@ -107,7 +107,7 @@ public class Generator
         string code = "";
         if (expr.GetType() == typeof(NodeExprIntLit))
         {
-            if (stmt.number == -1) 
+            if (stmt.number == -1)
                 code += CreateVar(stmt);
             value = ((NodeExprIntLit)expr).int_lit.value!;
         }
@@ -121,7 +121,7 @@ public class Generator
 
 
             var ident = FindIdentifier((NodeExprIdent)expr);
-            if (ident.number == -1)
+            if (stmt.number == -1)
                 code += CreateVar(stmt);
             code += GetValuePtr($"%x.{ident.number}", ident.type.value!, out string valPtr);
 
@@ -144,7 +144,7 @@ public class Generator
         return code;
     }
 
-    
+
 
     string EvalBinary(NodeStmtVar stmt, NodeExprBinary expr, out string value)
     {
