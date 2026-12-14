@@ -1,4 +1,6 @@
 ﻿using fission.Constants.Nodes;
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
 
 namespace fission;
 
@@ -37,63 +39,23 @@ public class Parser
                         node.ident = Consume();
                         if (CheckToken(Tokentype.EQUALS))
                         {
-                            Consume();
-                            if (CheckToken(Tokentype.INT_LIT))
+                            var temp = Consume();
+                            NodeExpr expr;
+                            if ((expr = ParseBinaryExpr()) != null)
                             {
-                                var expr = new NodeExprIntLit() { int_lit = Consume() };
-                                if (CheckToken(Tokentype.SEMI))
+                                if (CheckSemi(true))
                                 {
-                                    Consume();
                                     node.expr = expr;
                                     nodes.Add(node);
                                 }
-                                else if (CheckToken(Tokentype.PLUS))
-                                {
-                                    var binary = new NodeExprBinary() { left = expr, Operator = Consume() };
-                                    if (CheckToken(Tokentype.INT_LIT))
-                                    {
-                                        var right = new NodeExprIntLit() { int_lit = Consume() };
-                                        binary.right = right;
-                                        node.expr = binary;
-                                        if (CheckToken(Tokentype.SEMI))
-                                        {
-                                            Consume();
-                                            nodes.Add(node);
-                                        }
-                                    }
-                                    else if (CheckToken(Tokentype.IDENT))
-                                    {
-                                        var right = new NodeExprIntLit() { int_lit = Consume() };
-                                        binary.right = right;
-                                        node.expr = binary;
-                                        if (CheckToken(Tokentype.SEMI))
-                                        {
-                                            Consume();
-                                            nodes.Add(node);
-                                        }
-                                    }
-                                }
-                                else
-                                {
-                                    Logger.LogSyntaxError(';');
-                                }
                             }
-                            else if (CheckToken(Tokentype.IDENT))
+                            else if ((expr = ParseExpression()) != null)
                             {
-                                node.expr = new NodeExprIdent() { ident = Consume() };
-                                if (CheckToken(Tokentype.SEMI))
+                                if (CheckSemi(true))
                                 {
-                                    Consume();
+                                    node.expr = expr;
                                     nodes.Add(node);
                                 }
-                                else
-                                {
-                                    Logger.LogSyntaxError(';');
-                                }
-                            }
-                            else
-                            {
-                                Logger.LogSyntaxError("Value");
                             }
                         }
                         else
@@ -112,6 +74,11 @@ public class Parser
                     Logger.LogSyntaxError("Type declaration");
                 }
             }
+
+            else if (CheckToken(Tokentype.IDENT))
+            {
+
+            }
             else
             {
                 Logger.LogError("Unexpected Symbol");
@@ -120,6 +87,72 @@ public class Parser
 
         nodeProg.nodes = nodes;
         return nodeProg;
+    }
+
+    private bool CheckSemi(bool LogError)
+    {
+        if (CheckToken(Tokentype.SEMI))
+        {
+            Consume();
+            return true;
+        }
+        if (LogError)
+            Logger.LogSyntaxError(";");
+
+        return false;
+
+    }
+
+    private NodeExpr ParseExpression()
+    {
+        if (CheckToken(Tokentype.INT_LIT))
+        {
+            return CreateExpr(Consume());
+        }
+        else if (CheckToken(Tokentype.IDENT))
+        {
+            return CreateExpr(Consume());
+        }
+        else
+        {
+            Logger.LogSyntaxError("Value");
+        }
+        return null;
+    }
+
+    NodeExpr ParseBinaryExpr()
+    {
+        NodeExprBinary binary = null;
+
+        if (Peek().HasValue && Peek().IsTerm() && Peek(1).HasValue && Peek(1).IsOperator() && Peek(2).HasValue && Peek(2).IsTerm())
+        {
+            binary = new();
+            binary.left = CreateExpr(Consume());
+            binary.Operator = Consume();
+            binary.right = CreateExpr(Consume());
+            while (Peek().HasValue() && Peek().IsOperator() && Peek(1).HasValue && Peek(1).IsTerm())
+            {
+                NodeExprBinary newBin = new();
+                newBin.left = binary;
+                newBin.Operator = Consume();
+                newBin.right = CreateExpr(Consume());
+                binary = newBin;
+            }
+        }
+        return binary;
+    }
+
+    NodeExpr CreateExpr(Token tok)
+    {
+        if (tok.type == Tokentype.INT_LIT)
+        {
+            return new NodeExprIntLit() { int_lit = tok };
+        }
+        else if (tok.type == Tokentype.IDENT)
+        {
+            return new NodeExprIdent() { ident = tok };
+        }
+        return default;
     }
 
     private void ParseRet(List<NodeStmt> nodes)
@@ -131,7 +164,7 @@ public class Parser
         if (CheckToken(Tokentype.INT_LIT))
         {
             var tok = Consume();
-            node.expr = new NodeExprIntLit() { int_lit = tok };
+            node.expr = CreateExpr(tok);
             if (CheckToken(Tokentype.SEMI))
             {
                 Consume();
@@ -145,7 +178,7 @@ public class Parser
         else if (CheckToken(Tokentype.IDENT))
         {
             var tok = Consume();
-            node.expr = new NodeExprIdent() { ident = tok };
+            node.expr = CreateExpr(tok);
             if (CheckToken(Tokentype.SEMI))
             {
                 Consume();
@@ -177,6 +210,11 @@ public class Parser
     bool CheckToken(Tokentype type, int offset = 0)
     {
         return Peek(offset).HasValue() && Peek(offset)?.type == type;
+    }
+
+    bool CheckForOperator(int offset = 0)
+    {
+        return Peek(offset).HasValue() && Peek(offset).IsOperator();
     }
 
 

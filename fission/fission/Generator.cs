@@ -3,6 +3,7 @@ using fission.Constants.Nodes;
 using System;
 using System.Collections.Generic;
 using System.Reflection.Metadata.Ecma335;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
 namespace fission;
@@ -132,10 +133,17 @@ public class Generator
         }
         else if (expr.GetType() == typeof(NodeExprIdent))
         {
+            if (((NodeExprIdent)expr).ident.value.StartsWith("%"))
+            {
+                value = ((NodeExprIdent)expr).ident.value;
+                return "";
+            }
+
 
             var ident = FindIdentifier((NodeExprIdent)expr);
+            if (ident.number == -1)
+                code += CreateVar(ident);
 
-            code += CreateVar(ident);
             code += GetValuePtr($"%x.{ident.number}", ident.type.value!, out string valPtr);
 
             value = valPtr;
@@ -152,14 +160,103 @@ public class Generator
     string EvalBinary(NodeStmtVar stmt, out string value)
     {
         string code = "";
-        var expr = (NodeExprBinary)stmt.expr;
+        //var expr = (NodeExprBinary)stmt.expr;
 
+        NodeExprBinary last = (NodeExprBinary)stmt.expr;
 
-        code += EvalIdent(expr.left, out string lVal);
-        code += EvalIdent(expr.right, out string rVal);
+        List<NodeExprBinary> expressions = new();
+        expressions.Add(last);
+
+        while (last.left.GetType() == typeof(NodeExprBinary))
+        {
+            expressions.Add((NodeExprBinary)last.left);
+            last = (NodeExprBinary)last.left;
+        }
+
+        bool didSometing = true;
 
         code += CreateVar(stmt);
-        code += DoOperation(lVal, rVal, expr.Operator, stmt.type.value, out string val);
+
+        string lVal, rVal, val;
+
+        expressions.Reverse();
+
+
+        while (didSometing)
+        {
+            didSometing = false;
+            for (int i = 0; i < expressions.Count; i++)
+            {
+                NodeExprBinary? expr = expressions[i];
+                if (expr.Operator.IsOperatorPrio(1))
+                {
+                    didSometing = true;
+
+                    if (i - 1 >= 0)
+                    {
+                        NodeExprBinary bin = expressions[i - 1];
+                        code += EvalIdent(bin.right, out lVal);
+                        code += EvalIdent(expr.right, out rVal);
+                        code += DoOperation(lVal, rVal, expr.Operator, stmt.type.value, out val);
+
+                        bin.right = new NodeExprIdent() { ident = new Token() { type = Tokentype.IDENT, value = val } };
+                        expressions.Remove(expr);
+                        break;
+                    }
+                    else
+                    {
+                        code += EvalIdent(expr.left, out lVal);
+                        code += EvalIdent(expr.right, out rVal);
+                        code += DoOperation(lVal, rVal, expr.Operator, stmt.type.value, out val);
+                        if(i+1 < expressions.Count)
+                        {
+                            NodeExprBinary bin = expressions[i + 1];
+                            bin.left = new NodeExprIdent() { ident = new Token() { value = val, type = Tokentype.IDENT} };
+                            expressions.Remove(expr);
+                        }
+                        else
+                        {
+                            value = val;
+                            return code;
+                        }
+                    }
+
+                }
+            }
+
+        }
+        didSometing = true;
+        while (didSometing)
+        {
+            didSometing = false;
+            if (expressions.Count == 1) break;
+            for (int i = 0; i < expressions.Count; i++)
+            {
+                NodeExprBinary? expr = expressions[i];
+                didSometing = true;
+
+                if (i - 1 >= 0)
+                {
+                    NodeExprBinary bin = expressions[i - 1];
+                    code += EvalIdent(bin.right, out lVal);
+                    code += EvalIdent(expr.right, out rVal);
+                    code += DoOperation(lVal, rVal, expr.Operator, stmt.type.value, out val);
+
+                    bin.right = new NodeExprIdent() { ident = new Token() { type = Tokentype.IDENT, value = val } };
+                    expressions.Remove(expr);
+                    break;
+                }
+                else
+                {
+                    didSometing = false;
+                }
+
+            }
+        }
+        var exp = expressions[0];
+        code += EvalIdent(exp.left, out lVal);
+        code += EvalIdent(exp.right, out rVal);
+        code += DoOperation(lVal, rVal, exp.Operator, stmt.type.value, out val);
         value = val;
 
         return code;
@@ -210,6 +307,12 @@ public class Generator
         {
             case Tokentype.PLUS:
                 return "add";
+            case Tokentype.MINUS:
+                return "sub";
+            case Tokentype.F_SLASH:
+                return "sdiv";
+            case Tokentype.STAR:
+                return "mul";
         }
         return "add";
     }
