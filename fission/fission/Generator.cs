@@ -3,6 +3,7 @@ using fission.Constants.Nodes;
 using System;
 using System.Collections.Generic;
 using System.Reflection.Metadata.Ecma335;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
 namespace fission;
@@ -43,18 +44,8 @@ public class Generator
         string llvm = "";
 
         NodeStmtVar var = (NodeStmtVar)node;
-        llvm += Eval(var, out string val);
-        if (val.StartsWith("%"))
-        {
-            llvm += SetValue(var, val);
-
-        }
-        else
-        {
-            var.number = GetNumber();
-            llvm += CreateVar(var);
-            llvm += SetValue(var, val);
-        }
+        llvm += EvalIdent(var, out string val);
+        llvm += SetValue(var, val);
 
         return llvm;
     }
@@ -103,28 +94,70 @@ public class Generator
         return varCount++;
     }
 
-    string Eval(NodeStmtVar stmt, out string value)
+    string EvalIdent(NodeStmtVar stmt, out string value)
     {
         var expr = stmt.expr;
         string code = "";
+        code += GenerateExpression(stmt, expr, out value);
+        return code;
+    }
+
+    private string GenerateExpression(NodeStmtVar stmt, NodeExpr expr, out string value)
+    {
+        string code = "";
         if (expr.GetType() == typeof(NodeExprIntLit))
         {
+            if (stmt.number == -1)
+                code += CreateVar(stmt);
             value = ((NodeExprIntLit)expr).int_lit.value!;
         }
         else if (expr.GetType() == typeof(NodeExprIdent))
         {
+            if (((NodeExprIdent)expr).ident.value.StartsWith("%"))
+            {
+                value = ((NodeExprIdent)expr).ident.value;
+                return "";
+            }
+
 
             var ident = FindIdentifier((NodeExprIdent)expr);
-
-            code += CreateVar(stmt);
+            if (stmt.number == -1)
+                code += CreateVar(stmt);
             code += GetValuePtr($"%x.{ident.number}", ident.type.value!, out string valPtr);
 
             value = valPtr;
+        }
+        else if (expr.GetType() == typeof(NodeExprBinary))
+        {
+            code += EvalBinary(stmt, (NodeExprBinary)expr, out string val);
+            value = val;
+        }
+        else if (expr.GetType() == typeof(NodeExprParen))
+        {
+            code += GenerateExpression(stmt, ((NodeExprParen)expr).expr, out value);
         }
         else
         {
             value = "";
         }
+
+        return code;
+    }
+
+
+
+    string EvalBinary(NodeStmtVar stmt, NodeExprBinary expr, out string value)
+    {
+
+        string code = "";
+
+
+        code += GenerateExpression(stmt, expr.left, out string lhs);
+        code += GenerateExpression(stmt, expr.right, out string rhs);
+
+
+        code += DoOperation(lhs, rhs, expr.Operator, stmt.type.value, out value);
+
         return code;
     }
 
@@ -150,9 +183,36 @@ public class Generator
 
         return $"{valPtr} = load {type}, ptr {source}\n";
     }
+    string DoOperation(string left, string right, Token op, string type, out string valPtr)
+    {
+        valPtr = $"%x.{GetNumber()}";
+        return $"{valPtr} = {GetTextForOp(op)} {type} {left}, {right}\n";
+
+    }
     string CreateVar(NodeStmtVar stmt)
     {
         stmt.number = GetNumber();
         return $"%x.{stmt.number} = alloca {stmt.type.value}\n";
+    }
+    string CreateVar(string type, out int number)
+    {
+        number = GetNumber();
+        return $"%x.{number} = alloca {type}\n";
+    }
+
+    string GetTextForOp(Token op)
+    {
+        switch (op.type)
+        {
+            case Tokentype.PLUS:
+                return "add";
+            case Tokentype.MINUS:
+                return "sub";
+            case Tokentype.F_SLASH:
+                return "sdiv";
+            case Tokentype.STAR:
+                return "mul";
+        }
+        return "add";
     }
 }
