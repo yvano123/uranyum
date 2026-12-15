@@ -5,12 +5,14 @@ using System.Collections.Generic;
 using System.Reflection.Metadata.Ecma335;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace fission;
 
 public class Generator
 {
     private readonly NodeProg prog;
+    private Scope currentScope = new Scope();
     private int varCount = 0;
 
     public Generator(NodeProg prog)
@@ -32,9 +34,20 @@ public class Generator
             {
                 llvm += GenerateVar(node);
             }
-            if (node.GetType() == typeof(NodeStmtIdent))
+            if (node.GetType() == typeof(NodeStmtReAssign))
             {
-                llvm += GenerateReassign(node);
+                llvm += GenerateReAssign(node);
+            }
+            if (node.GetType() == typeof(NodeStmtEnterScope))
+            {
+                currentScope = new Scope(currentScope);
+            }
+            if (node.GetType() == typeof(NodeStmtExitScope))
+            {
+                if (currentScope.parent != null)
+                    currentScope = currentScope.parent;
+                else
+                    Logger.LogError("Unable to exit scope");
             }
         }
 
@@ -49,21 +62,26 @@ public class Generator
 
         NodeStmtVar var = (NodeStmtVar)node;
         llvm += EvalIdent(var, out string val);
-        llvm += SetValue(var, val);
+
+        Variable variable = currentScope.Lookup(var.ident.value);
+
+        llvm += SetValue(variable, val);
+
+        //currentScope.vars.Add(var.ident.value, )
+
 
         return llvm;
     }
 
-    private string GenerateReassign(NodeStmt node)
+    private string GenerateReAssign(NodeStmt node)
     {
         string llvm = "";
 
-        var reassign = (NodeStmtIdent)node;
+        var reassign = (NodeStmtReAssign)node;
 
 
-        NodeStmtVar? match = FindIdentifier(reassign.ident.value);
-        llvm += GenerateExpression(match, reassign.expr, out string val);
-        llvm += SetValue(match, val);
+        Variable? match = currentScope.Lookup(reassign.ident.value);
+        llvm += GenerateExpression(reassign, reassign.expr, out string val);
 
         return llvm;
     }
@@ -87,17 +105,17 @@ public class Generator
         {
             var expr = (NodeExprIdent)ret.expr;
 
-            NodeStmtVar? match = FindIdentifier(expr);
+            Variable? match = currentScope.Lookup(expr.ident.value);
 
 
-            if (match!.type.value != "i32")
+            if (match.type != "i32")
                 Logger.LogError("Ret expected i32");
 
             int varNr = GetNumber();
 
-            llvm += $"%x.{varNr} = load {match.type.value}, ptr %x.{match.number}\n";
+            llvm += $"%x.{varNr} = load {match.type}, ptr {match.llvmValue}\n";
 
-            llvm += $"ret {match.type.value} %x.{varNr}\n";
+            llvm += $"ret {match.type} %x.{varNr}\n";
 
         }
         else if (ret.expr.GetType() == typeof(NodeExprBinary))
@@ -143,6 +161,16 @@ public class Generator
             var stmt = (NodeStmtRet)nodeStmt;
             code += GenerateExpressionRet(stmt, expr, out value);
         }
+        else if (nodeStmt.GetType() == typeof(NodeStmtReAssign))
+        {
+            var stmt = (NodeStmtReAssign)nodeStmt;
+
+            var match = currentScope.Lookup(stmt.ident.value);
+
+            code += GenerateExpressionReAssign(stmt, match, expr);
+
+            value = match.llvmValue;
+        }
         else
         {
             Logger.LogError("Unable to generate expression");
@@ -170,10 +198,10 @@ public class Generator
             }
 
 
-            var ident = FindIdentifier((NodeExprIdent)expr);
+            var ident = currentScope.Lookup(((NodeExprIdent)expr).ident.value);
             if (stmt.number == -1)
                 code += CreateVar(stmt);
-            code += GetValuePtr($"%x.{ident.number}", ident.type.value!, out string valPtr);
+            code += GetValuePtr(ident.llvmValue, ident.type, out string valPtr);
 
             value = valPtr;
         }
@@ -197,25 +225,34 @@ public class Generator
     string GenerateExpressionVar(NodeStmtVar stmt, NodeExpr expr, out string value)
     {
         string code = "";
+        var stmtVar = currentScope.Lookup(stmt.ident.value, false);
+
         if (expr.GetType() == typeof(NodeExprIntLit))
         {
-            if (stmt.number == -1)
-                code += CreateVar(stmt);
+            if (stmtVar == null)
+            {
+                code += CreateVar(stmt.type.value, stmt.ident.value, stmt);
+            }
+
             value = ((NodeExprIntLit)expr).int_lit.value!;
         }
         else if (expr.GetType() == typeof(NodeExprIdent))
         {
-            if (((NodeExprIdent)expr).ident.value.StartsWith("%"))
+
+            var var = currentScope.Lookup(((NodeExprIdent)expr).ident.value, false);
+            if (stmtVar == null)
+                code += CreateVar(stmt.type.value, stmt.ident.value, stmt);
+
+            if (var != null)
             {
-                value = ((NodeExprIdent)expr).ident.value;
-                return "";
+                code += GetValuePtr(var.llvmValue, var.type, out string val);
+                value = val;
+                return code;
             }
 
 
-            var ident = FindIdentifier((NodeExprIdent)expr);
-            if (stmt.number == -1)
-                code += CreateVar(stmt);
-            code += GetValuePtr($"%x.{ident.number}", ident.type.value!, out string valPtr);
+
+            code += GetValuePtr($"{stmtVar.llvmValue}", stmtVar.type!, out string valPtr);
 
             value = valPtr;
         }
@@ -236,6 +273,34 @@ public class Generator
         return code;
 
     }
+
+    string GenerateExpressionReAssign(NodeStmtReAssign stmt, Variable var, NodeExpr expr)
+    {
+        string code = "";
+        if (expr.GetType() == typeof(NodeExprIntLit))
+        {
+            code += SetValue(var, ((NodeExprIntLit)expr).int_lit.value);
+        }
+        else if (expr.GetType() == typeof(NodeExprIdent))
+        {
+            var match = currentScope.Lookup(((NodeExprIdent)expr).ident.value);
+            code += GetValuePtr(match.llvmValue, match.type, out string val);
+            code += SetValue(var, val);
+        }
+        else if (expr.GetType() == typeof(NodeExprBinary))
+        {
+            code += EvalBinary(var.original, (NodeExprBinary)expr, out string val);
+            code += SetValue(var, val);
+        }
+        else if (expr.GetType() == typeof(NodeExprBinary))
+        {
+            code += GenerateExpression(var.original, ((NodeExprParen)expr).expr, out string val);
+            code += SetValue(var, val);
+        }
+
+        return code;
+
+    }
     string EvalBinary(NodeStmtVar stmt, NodeExprBinary expr, out string value)
     {
 
@@ -247,6 +312,19 @@ public class Generator
 
 
         code += DoOperation(lhs, rhs, expr.Operator, stmt.type.value, out value);
+
+        return code;
+    }
+    string EvalBinary(NodeStmtReAssign stmt, NodeExprBinary expr, string type, out string value)
+    {
+        string code = "";
+
+
+        code += GenerateExpression(stmt, expr.left, out string lhs);
+        code += GenerateExpression(stmt, expr.right, out string rhs);
+
+
+        code += DoOperation(lhs, rhs, expr.Operator, type, out value);
 
         return code;
     }
@@ -265,28 +343,9 @@ public class Generator
         return code;
     }
 
-    NodeStmtVar FindIdentifier(NodeExprIdent expr)
+    string SetValue(Variable addr, string val)
     {
-        var ident = (NodeStmtVar?)prog.nodes.Where(x => x.GetType() == typeof(NodeStmtVar) && ((NodeStmtVar)x).ident.value == expr.ident.value).FirstOrDefault();
-        if (ident == null)
-        {
-            Logger.LogError($"Identifier `{((NodeExprIdent)expr).ident.value}` not found in current context");
-        }
-        return ident;
-    }
-    NodeStmtVar FindIdentifier(string identifier)
-    {
-        var ident = (NodeStmtVar?)prog.nodes.Where(x => x.GetType() == typeof(NodeStmtVar) && ((NodeStmtVar)x).ident.value == identifier).FirstOrDefault();
-        if (ident == null)
-        {
-            Logger.LogError($"Identifier `{identifier}` not found in current context");
-        }
-        return ident;
-    }
-
-    string SetValue(NodeStmtVar addr, string val)
-    {
-        return $"store {addr.type.value} {val}, ptr %x.{addr.number}\n";
+        return $"store {addr.type} {val}, ptr {addr.llvmValue}\n";
     }
     string SetValue(int addr, string type, string val)
     {
@@ -316,10 +375,22 @@ public class Generator
         stmt.number = GetNumber();
         return $"%x.{stmt.number} = alloca i32\n";
     }
-    string CreateVar(string type, out int number)
+    string CreateVar(string type, string identifier)
     {
-        number = GetNumber();
-        return $"%x.{number} = alloca {type}\n";
+        Variable var = new(identifier, type, $"%x.{GetNumber()}");
+
+        currentScope.vars.Add(identifier, var);
+
+        return $"{var.llvmValue} = alloca {var.type}\n";
+    }
+    string CreateVar(string type, string identifier, NodeStmtVar original)
+    {
+        Variable var = new(identifier, type, $"%x.{GetNumber()}");
+        var.original = original;
+
+        currentScope.vars.Add(identifier, var);
+
+        return $"{var.llvmValue} = alloca {var.type}\n";
     }
 
     string GetTextForOp(Token op)
