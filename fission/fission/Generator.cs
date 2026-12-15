@@ -32,6 +32,10 @@ public class Generator
             {
                 llvm += GenerateVar(node);
             }
+            if (node.GetType() == typeof(NodeStmtIdent))
+            {
+                llvm += GenerateReassign(node);
+            }
         }
 
         llvm += "}";
@@ -46,6 +50,20 @@ public class Generator
         NodeStmtVar var = (NodeStmtVar)node;
         llvm += EvalIdent(var, out string val);
         llvm += SetValue(var, val);
+
+        return llvm;
+    }
+
+    private string GenerateReassign(NodeStmt node)
+    {
+        string llvm = "";
+
+        var reassign = (NodeStmtIdent)node;
+
+
+        NodeStmtVar? match = FindIdentifier(reassign.ident.value);
+        llvm += GenerateExpression(match, reassign.expr, out string val);
+        llvm += SetValue(match, val);
 
         return llvm;
     }
@@ -67,13 +85,8 @@ public class Generator
         {
             var expr = (NodeExprIdent)ret.expr;
 
-
-
-
             NodeStmtVar? match = FindIdentifier(expr);
 
-            if (match == null)
-                Logger.LogError($"Identifier `{expr.ident.value}` not found in current context");
 
             if (match!.type.value != "i32")
                 Logger.LogError("Ret expected i32");
@@ -167,6 +180,15 @@ public class Generator
         if (ident == null)
         {
             Logger.LogError($"Identifier `{((NodeExprIdent)expr).ident.value}` not found in current context");
+        }
+        return ident;
+    }
+    NodeStmtVar FindIdentifier(string identifier)
+    {
+        var ident = (NodeStmtVar?)prog.nodes.Where(x => x.GetType() == typeof(NodeStmtVar) && ((NodeStmtVar)x).ident.value == identifier).FirstOrDefault();
+        if (ident == null)
+        {
+            Logger.LogError($"Identifier `{identifier}` not found in current context");
         }
         return ident;
     }
