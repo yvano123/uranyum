@@ -15,6 +15,7 @@ public class NodeProg()
 public class NodeStmt();
 public class NodeStmtRet() : NodeStmt
 {
+    public int number = -1;
     public NodeExpr expr;
 }
 

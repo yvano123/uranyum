@@ -305,37 +305,15 @@ public class Parser
         var node = new NodeStmtRet();
 
 
-        if (CheckToken(Tokentype.INT_LIT))
-        {
-            var tok = Consume();
-            node.expr = CreateExpr(tok);
-            if (CheckToken(Tokentype.SEMI))
-            {
-                Consume();
-                nodes.Add(node);
-            }
-            else
-            {
-                Logger.LogSyntaxError(';');
-            }
-        }
-        else if (CheckToken(Tokentype.IDENT))
-        {
-            var tok = Consume();
-            node.expr = CreateExpr(tok);
-            if (CheckToken(Tokentype.SEMI))
-            {
-                Consume();
-                nodes.Add(node);
-            }
-            else
-            {
-                Logger.LogSyntaxError(';');
-            }
-        }
-        else
+        node.expr = ParseExpression();
+        if (node.expr == null)
         {
             Logger.LogSyntaxError("Return value");
+        }
+
+        if (CheckSemi(true))
+        {
+            nodes.Add(node);
         }
     }
 

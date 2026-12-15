@@ -75,6 +75,8 @@ public class Generator
 
         string llvm = "";
 
+
+
         NodeStmtRet ret = (NodeStmtRet)node;
         if (ret.expr.GetType() == typeof(NodeExprIntLit))
         {
@@ -95,8 +97,20 @@ public class Generator
 
             llvm += $"%x.{varNr} = load {match.type.value}, ptr %x.{match.number}\n";
 
-
             llvm += $"ret {match.type.value} %x.{varNr}\n";
+
+        }
+        else if (ret.expr.GetType() == typeof(NodeExprBinary))
+        {
+
+            llvm += GenerateExpression(ret, ret.expr, out string val);
+
+
+            llvm += SetValue(ret.number, "i32", val);
+            llvm += GetValuePtr($"%x.{ret.number}", "i32", out string valPtr);
+
+            llvm += $"ret i32 {valPtr}\n";
+
         }
 
         return llvm;
@@ -115,7 +129,30 @@ public class Generator
         return code;
     }
 
-    private string GenerateExpression(NodeStmtVar stmt, NodeExpr expr, out string value)
+    private string GenerateExpression(NodeStmt nodeStmt, NodeExpr expr, out string value)
+    {
+        string code = "";
+        if (nodeStmt.GetType() == typeof(NodeStmtVar))
+        {
+            var stmt = (NodeStmtVar)nodeStmt;
+            code += GenerateExpressionVar(stmt, expr, out value);
+
+        }
+        else if (nodeStmt.GetType() == typeof(NodeStmtRet))
+        {
+            var stmt = (NodeStmtRet)nodeStmt;
+            code += GenerateExpressionRet(stmt, expr, out value);
+        }
+        else
+        {
+            Logger.LogError("Unable to generate expression");
+            value = "";
+        }
+
+        return code;
+    }
+
+    private string GenerateExpressionRet(NodeStmtRet stmt, NodeExpr expr, out string value)
     {
         string code = "";
         if (expr.GetType() == typeof(NodeExprIntLit))
@@ -152,13 +189,53 @@ public class Generator
         else
         {
             value = "";
+            return "";
         }
-
         return code;
     }
 
+    string GenerateExpressionVar(NodeStmtVar stmt, NodeExpr expr, out string value)
+    {
+        string code = "";
+        if (expr.GetType() == typeof(NodeExprIntLit))
+        {
+            if (stmt.number == -1)
+                code += CreateVar(stmt);
+            value = ((NodeExprIntLit)expr).int_lit.value!;
+        }
+        else if (expr.GetType() == typeof(NodeExprIdent))
+        {
+            if (((NodeExprIdent)expr).ident.value.StartsWith("%"))
+            {
+                value = ((NodeExprIdent)expr).ident.value;
+                return "";
+            }
 
 
+            var ident = FindIdentifier((NodeExprIdent)expr);
+            if (stmt.number == -1)
+                code += CreateVar(stmt);
+            code += GetValuePtr($"%x.{ident.number}", ident.type.value!, out string valPtr);
+
+            value = valPtr;
+        }
+        else if (expr.GetType() == typeof(NodeExprBinary))
+        {
+            code += EvalBinary(stmt, (NodeExprBinary)expr, out string val);
+            value = val;
+        }
+        else if (expr.GetType() == typeof(NodeExprParen))
+        {
+            code += GenerateExpression(stmt, ((NodeExprParen)expr).expr, out value);
+        }
+        else
+        {
+            value = "";
+            return "";
+        }
+        return code;
+
+    }
     string EvalBinary(NodeStmtVar stmt, NodeExprBinary expr, out string value)
     {
 
@@ -170,6 +247,20 @@ public class Generator
 
 
         code += DoOperation(lhs, rhs, expr.Operator, stmt.type.value, out value);
+
+        return code;
+    }
+    string EvalBinary(NodeStmtRet stmt, NodeExprBinary expr, out string value)
+    {
+
+        string code = "";
+
+
+        code += GenerateExpression(stmt, expr.left, out string lhs);
+        code += GenerateExpression(stmt, expr.right, out string rhs);
+
+
+        code += DoOperation(lhs, rhs, expr.Operator, "i32", out value);
 
         return code;
     }
@@ -197,6 +288,10 @@ public class Generator
     {
         return $"store {addr.type.value} {val}, ptr %x.{addr.number}\n";
     }
+    string SetValue(int addr, string type, string val)
+    {
+        return $"store {type} {val}, ptr %x.{addr}\n";
+    }
 
     string GetValuePtr(string source, string type, out string valPtr)
     {
@@ -215,6 +310,11 @@ public class Generator
     {
         stmt.number = GetNumber();
         return $"%x.{stmt.number} = alloca {stmt.type.value}\n";
+    }
+    string CreateVar(NodeStmtRet stmt)
+    {
+        stmt.number = GetNumber();
+        return $"%x.{stmt.number} = alloca i32\n";
     }
     string CreateVar(string type, out int number)
     {
