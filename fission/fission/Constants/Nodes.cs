@@ -4,6 +4,39 @@ using System.Text;
 
 namespace fission.Constants.Nodes;
 
+public class Scope
+{
+    public Scope(Scope parent)
+    {
+        this.parent = parent;
+    }
+    public Scope() { }
+
+    public Dictionary<string, Variable> vars = new();
+
+    public Scope? parent;
+
+    public Variable Lookup(string name, bool error = true)
+    {
+        if (vars.TryGetValue(name, out Variable? var))
+            return var;
+
+        if (parent != null)
+            return parent.Lookup(name, error);
+        if (error)
+            Logger.LogError($"Variable `{name}` not declared in this scope");
+        return null;
+    }
+}
+
+public class Variable(string identifier, string type, string llvmValue)
+{
+    public string identifier = identifier;
+    public string llvmValue = llvmValue;
+    public string type = type;
+    public NodeStmtVar original;
+}
+
 // NODES
 public class NodeProg()
 {
@@ -13,6 +46,12 @@ public class NodeProg()
 
 // STATEMENTS
 public class NodeStmt();
+public class NodeStmtEnterScope() : NodeStmt;
+
+public class NodeStmtExitScope() : NodeStmt;
+
+
+
 public class NodeStmtRet() : NodeStmt
 {
     public int number = -1;
@@ -27,7 +66,7 @@ public class NodeStmtVar() : NodeStmt
     public int number = -1;
 }
 
-public class NodeStmtIdent() : NodeStmt
+public class NodeStmtReAssign() : NodeStmt
 {
     public Token ident;
     public NodeExpr expr;

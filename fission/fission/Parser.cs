@@ -1,5 +1,4 @@
 ﻿using fission.Constants.Nodes;
-using System.Xml.Linq;
 
 namespace fission;
 
@@ -29,7 +28,7 @@ public class Parser
             }
             else if (CheckToken(Tokentype.IDENT))
             {
-                if (!ParseReassign(nodes))
+                if (!ParseReAssign(nodes))
                 {
                     throw new NotImplementedException();
                 }
@@ -38,6 +37,16 @@ public class Parser
             else if (CheckToken(Tokentype.IDENT))
             {
 
+            }
+            else if (CheckToken(Tokentype.OPEN_BRACE))
+            {
+                Consume();
+                nodes.Add(new NodeStmtEnterScope());
+            }
+            else if (CheckToken(Tokentype.CLOSE_BRACE))
+            {
+                Consume();
+                nodes.Add(new NodeStmtExitScope());
             }
             else
             {
@@ -49,7 +58,7 @@ public class Parser
         return nodeProg;
     }
 
-    bool ParseReassign(List<NodeStmt> nodes)
+    bool ParseReAssign(List<NodeStmt> nodes)
     {
         if (!CheckToken(Tokentype.EQUALS, 1))
         {
@@ -60,7 +69,7 @@ public class Parser
         Consume();
         var expr = ParseExpression();
 
-        var stmt = new NodeStmtIdent() { expr = expr, ident = ident };
+        var stmt = new NodeStmtReAssign() { expr = expr, ident = ident };
         if (CheckSemi(true))
         {
             stmt.expr = expr;

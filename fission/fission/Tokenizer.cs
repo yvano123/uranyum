@@ -11,6 +11,8 @@ public enum Tokentype
     IDENT,
     OPEN_PAREN,
     CLOSE_PAREN,
+    OPEN_BRACE,
+    CLOSE_BRACE,
     EQUALS,
     F_SLASH,
     PLUS,
@@ -136,6 +138,18 @@ public class Tokenizer
             {
                 Consume();
                 Token token = CreateToken(Tokentype.CLOSE_PAREN);
+                tokens.Add(token);
+            }
+            else if (Peek()!.Value == '{')
+            {
+                Consume();
+                Token token = CreateToken(Tokentype.OPEN_BRACE);
+                tokens.Add(token);
+            }
+            else if (Peek()!.Value == '}')
+            {
+                Consume();
+                Token token = CreateToken(Tokentype.CLOSE_BRACE);
                 tokens.Add(token);
             }
             else
