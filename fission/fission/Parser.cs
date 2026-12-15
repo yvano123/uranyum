@@ -1,4 +1,5 @@
 ﻿using fission.Constants.Nodes;
+using System.Xml.Linq;
 
 namespace fission;
 
@@ -18,13 +19,20 @@ public class Parser
 
         while (Peek().HasValue())
         {
-            if (Peek()!.Value.type == Tokentype.RET)
+            if (CheckToken(Tokentype.RET))
             {
                 ParseRet(nodes);
             }
-            else if (Peek()!.Value.type == Tokentype.VAR)
+            else if (CheckToken(Tokentype.VAR))
             {
                 ParseVar(nodes);
+            }
+            else if (CheckToken(Tokentype.IDENT))
+            {
+                if (!ParseReassign(nodes))
+                {
+                    throw new NotImplementedException();
+                }
             }
 
             else if (CheckToken(Tokentype.IDENT))
@@ -39,6 +47,26 @@ public class Parser
 
         nodeProg.nodes = nodes;
         return nodeProg;
+    }
+
+    bool ParseReassign(List<NodeStmt> nodes)
+    {
+        if (!CheckToken(Tokentype.EQUALS, 1))
+        {
+            return false;
+
+        }
+        var ident = Consume();
+        Consume();
+        var expr = ParseExpression();
+
+        var stmt = new NodeStmtIdent() { expr = expr, ident = ident };
+        if (CheckSemi(true))
+        {
+            stmt.expr = expr;
+            nodes.Add(stmt);
+        }
+        return true;
     }
 
     private void ParseVar(List<NodeStmt> nodes)
@@ -277,37 +305,15 @@ public class Parser
         var node = new NodeStmtRet();
 
 
-        if (CheckToken(Tokentype.INT_LIT))
-        {
-            var tok = Consume();
-            node.expr = CreateExpr(tok);
-            if (CheckToken(Tokentype.SEMI))
-            {
-                Consume();
-                nodes.Add(node);
-            }
-            else
-            {
-                Logger.LogSyntaxError(';');
-            }
-        }
-        else if (CheckToken(Tokentype.IDENT))
-        {
-            var tok = Consume();
-            node.expr = CreateExpr(tok);
-            if (CheckToken(Tokentype.SEMI))
-            {
-                Consume();
-                nodes.Add(node);
-            }
-            else
-            {
-                Logger.LogSyntaxError(';');
-            }
-        }
-        else
+        node.expr = ParseExpression();
+        if (node.expr == null)
         {
             Logger.LogSyntaxError("Return value");
+        }
+
+        if (CheckSemi(true))
+        {
+            nodes.Add(node);
         }
     }
 
